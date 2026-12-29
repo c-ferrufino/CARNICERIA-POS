@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  CAJERO
+  PROPIETARIO
+}
+
+enum EstadoLote {
+  ABIERTO
+  CERRADO
+}
+
+enum MedioPago {
+  EFECTIVO
+  QR
+}
+
+enum EstadoConciliacion {
+  CONCILIADA
+  SIN_MOVIMIENTO
+  DESCARTADO
+  EN_REVISION
+}
+
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  nombre       String
+  username     String   @unique
+  passwordHash String
+  rol          Rol
+  activo       Boolean  @default(true)
+  creadoEn     DateTime @default(now())
+
+  lotes                   Lote[]
+  ventas                  Venta[]
+  movimientosImportados   MovimientoImportado[]
+  conciliacionesCreadas   Conciliacion[]        @relation("ConciliacionCreadaPor")
+  conciliacionesResueltas Conciliacion[]        @relation("ConciliacionResueltaPor")
+  cierresCaja             CierreCaja[]
+}
+
+model Corte {
+  id           Int     @id @default(autoincrement())
+  nombre       String  @unique
+  precioKg     Decimal @db.Decimal(10, 2)
+  vidaUtilDias Int
+  activo       Boolean @default(true)
+
+  detalles DetalleVenta[]
+}
+
+model Lote {
+  id           Int        @id @default(autoincrement())
+  pesoCompraKg Decimal    @db.Decimal(10, 3)
+  fechaIngreso DateTime
+  estado       EstadoLote @default(ABIERTO)
+  cerradoEn    DateTime?
+  creadoPorId  Int
+  creadoEn     DateTime   @default(now())
+
+  creadoPor Usuario @relation(fields: [creadoPorId], references: [id])
+}
+
+model Venta {
+  id             Int      @id @default(autoincrement())
+  fechaHora      DateTime @default(now())
+  montoCalculado Decimal  @db.Decimal(10, 2)
+  montoCobrado   Decimal  @db.Decimal(10, 2)
+  usuarioId      Int
+  creadoEn       DateTime @default(now())
+
+  usuario  Usuario        @relation(fields: [usuarioId], references: [id])
+  detalles DetalleVenta[]
+  pagos    Pago[]
+}
+
+model DetalleVenta {
+  id         Int     @id @default(autoincrement())
+  ventaId    Int
+  corteId    Int
+  cantidadKg Decimal @db.Decimal(10, 3)
+  precioKg   Decimal @db.Decimal(10, 2)
+  monto      Decimal @db.Decimal(10, 2)
+
+  venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  corte Corte @relation(fields: [corteId], references: [id])
+}
+
+model Pago {
+  id      Int       @id @default(autoincrement())
+  ventaId Int
+  medio   MedioPago
+  monto   Decimal   @db.Decimal(10, 2)
+
+  venta        Venta         @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  conciliacion Conciliacion?
+
+  @@unique([ventaId, medio])
+}
+
+model MovimientoImportado {
+  id             Int      @id @default(autoincrement())
+  idOperacion    String   @unique
+  fechaHora      DateTime
+  monto          Decimal  @db.Decimal(10, 2)
+  importadoPorId Int
+  importadoEn    DateTime @default(now())
+
+  importadoPor Usuario       @relation(fields: [importadoPorId], references: [id])
+  conciliacion Conciliacion?
+}
+
+model Conciliacion {
+  id            Int                @id @default(autoincrement())
+  estado        EstadoConciliacion
+  pagoId        Int?               @unique
+  movimientoId  Int?               @unique
+  creadaPorId   Int
+  creadaEn      DateTime           @default(now())
+  resueltaPorId Int?
+  resueltaEn    DateTime?
+
+  pago        Pago?                @relation(fields: [pagoId], references: [id])
+  movimiento  MovimientoImportado? @relation(fields: [movimientoId], references: [id])
+  creadaPor   Usuario              @relation("ConciliacionCreadaPor", fields: [creadaPorId], references: [id])
+  resueltaPor Usuario?             @relation("ConciliacionResueltaPor", fields: [resueltaPorId], references: [id])
+}
+
+model CierreCaja {
+  id              Int       @id @default(autoincrement())
+  fecha           DateTime  @db.Date
+  medio           MedioPago
+  montoVentas     Decimal   @db.Decimal(10, 2)
+  montoReferencia Decimal   @db.Decimal(10, 2)
+  diferencia      Decimal   @db.Decimal(10, 2)
+  usuarioId       Int
+  creadoEn        DateTime  @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@unique([fecha, medio])
+}
+
+model Parametro {
+  id    Int    @id @default(autoincrement())
+  clave String @unique
+  valor String
+}
