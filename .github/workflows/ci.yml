@@ -4,6 +4,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      confirmacion:
+        description: 'Escribe DEPLOY para confirmar el despliegue a produccion'
+        required: true
 
 jobs:
   test:
@@ -28,25 +33,26 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  deploy:
+  deploy-staging:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://carniceria-pos-five.vercel.app
+    environment: staging
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Deploy backend to Render
+      - name: Deploy backend to Render (staging)
         run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-      - name: Deploy frontend to Vercel
-        run: npx vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+
+  deploy-production:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.confirmacion == 'DEPLOY'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://carniceria-pos-backend.onrender.com/health
+    steps:
+      - name: Deploy backend to Render (production)
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
